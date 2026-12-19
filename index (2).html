@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f3efe8">
+<title>ယူနစ်ပြောင်း – ရွှေ ဘတ် ကျပ် အလေးချိန် အလျား QR</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Noto+Sans+Myanmar:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3efe8;--card:#fff;--ink:#27231d;--mut:#867f74;--line:#e8e2d7;--acc:#157a5b;--accsoft:#dff1ea;--res:#27231d;--resink:#fff;--good:#12a566;--bad:#e0394f;
+ --num:"Outfit","Noto Sans Myanmar",system-ui,sans-serif;--txt:"Noto Sans Myanmar",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#14120f;--card:#1e1b17;--ink:#f1ece3;--mut:#9a9387;--line:#2d2923;--acc:#4cc79a;--accsoft:#1c3329;--res:#157a5b;--resink:#fff}}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{font-family:var(--txt);color:var(--ink);background:var(--bg);line-height:1.6;min-height:100vh;padding-bottom:max(40px,env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.hide{display:none!important}
+.app{max-width:400px;margin:0 auto;padding:0 16px}
+
+/* top bar */
+.bar{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px);display:flex;align-items:center;gap:10px;padding:max(12px,env(safe-area-inset-top)) 0 10px;margin:0 -2px}
+.bar h1{flex:1;font-size:19px;font-weight:800;letter-spacing:-.2px}
+#back{width:40px;height:40px;border-radius:14px;background:var(--card);box-shadow:0 1px 3px rgba(40,30,10,.1);display:grid;place-items:center;font-size:20px}
+
+/* home */
+.hero{padding:6px 2px 16px}
+.hero b{display:block;font:800 30px/1.35 var(--txt);letter-spacing:-.5px}
+.hero span{color:var(--mut);font-size:13.5px}
+#home{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hc{text-align:left;border-radius:24px;padding:14px 14px 14px;display:grid;gap:2px;align-content:start;min-height:132px;background:var(--t);transition:transform .15s}
+.hc:active{transform:scale(.97)}
+.hc i{font:normal 26px/1 var(--num);width:48px;height:48px;border-radius:16px;background:rgba(255,255,255,.65);display:grid;place-items:center;margin-bottom:8px}
+.hc b{font-size:15px;font-weight:800;line-height:1.35;color:#27231d}
+.hc small{font-size:11.5px;line-height:1.5;color:rgba(39,35,29,.65)}
+.hc:nth-child(1){--t:#e6dcff}.hc:nth-child(2){--t:#ffe7a8}.hc:nth-child(3){--t:#c9f0d9}.hc:nth-child(4){--t:#ffd9c2}
+.hc:nth-child(5){--t:#cfe6ff}.hc:nth-child(6){--t:#d8f1ef}.hc:nth-child(7){--t:#ffd6e3}.hc:nth-child(8){--t:#e4e1da}
+@media (prefers-color-scheme:dark){.hc i{background:rgba(255,255,255,.8)}}
+
+/* cards & rows */
+.tc{background:var(--card);border-radius:24px;padding:6px 16px 14px;box-shadow:0 1px 2px rgba(40,30,10,.04),0 10px 28px rgba(40,30,10,.05);margin-bottom:12px}
+.th{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0 4px}
+.th h2{font-size:15px;font-weight:800}.th small{font-size:11.5px;color:var(--mut)}
+.ur{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.th+.ur{border-top:0}
+.ur label{font-size:13px;font-weight:600;line-height:1.35}
+.ur label small{display:block;font:500 11px var(--num);color:var(--mut)}
+.ur input{width:150px;text-align:right;border:0;background:transparent;outline:0;color:var(--ink);font:600 20px var(--num);letter-spacing:-.3px;padding:2px 0}
+.ur.on input{color:var(--acc)}
+.ur:focus-within{background:linear-gradient(90deg,transparent,var(--accsoft))}
+.sv{font:600 20px var(--num);letter-spacing:-.3px}
+.tnote{font-size:11.5px;color:var(--mut);line-height:1.75;padding:0 6px;margin-bottom:8px}
+.fl{display:grid;grid-template-columns:106px minmax(0,1fr);border:1.5px solid var(--line);border-radius:16px;overflow:hidden;margin:8px 0;background:var(--card)}
+.fb{background:var(--bg);display:grid;place-items:center;text-align:center;font-size:12.5px;font-weight:700;padding:8px 6px;line-height:1.35}
+.fi{display:flex;align-items:center;min-width:0}
+.fi input{flex:1;min-width:0;width:100%;border:0;background:transparent;outline:0;color:var(--ink);font:600 18px var(--num);text-align:right;padding:11px 12px}
+.fi input+input{border-left:1px solid var(--line)}
+.fi input::placeholder{font:500 13px var(--txt);color:var(--mut);opacity:.7}
+.fi .u{padding-right:12px;color:var(--mut);font-size:12px}
+.fl:focus-within{border-color:var(--acc)}
+.hintl{font-size:11.5px;color:var(--mut);margin:-2px 2px 6px;line-height:1.6}
+.seg{display:flex;background:var(--line);border-radius:14px;padding:3px;gap:3px;margin:10px 0 6px}
+.seg button{flex:1;padding:5px 0;border-radius:11px;font-size:12.5px;font-weight:700;color:var(--mut)}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.radios{display:grid;gap:6px;margin:8px 0}
+.rad{display:flex;align-items:center;gap:10px;text-align:left;font-size:12.5px;font-weight:500;color:var(--mut);padding:4px 2px}
+.rad i{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--line)}
+.rad.on{color:var(--ink);font-weight:700}.rad.on i{border:5px solid var(--acc)}
+.rbox{background:var(--res);color:var(--resink);border-radius:20px;padding:14px 16px;margin-top:12px}
+.rbox small{opacity:.7;font-size:12px}
+.rv{font:700 32px/1.3 var(--num);letter-spacing:-1px;word-break:break-all}
+.rv.up{color:#7df2b9}.rv.down{color:#ffa7b3}
+.rw{font-size:13.5px;line-height:1.7}.rw:empty{display:none}
+.rw.dark{color:var(--acc);font-weight:700;padding:2px 4px}
+.rd{font-size:12px;opacity:.85;line-height:1.7;margin-top:6px;border-top:1px solid rgba(255,255,255,.22);padding-top:6px}
+.steps{padding-left:20px;font-size:12.5px;color:var(--mut);line-height:1.75;margin:6px 0 8px}
+.btn{background:var(--accsoft);color:var(--acc);border-radius:99px;padding:8px 18px;font-size:13.5px;font-weight:700}
+.btn.sun{background:var(--acc);color:#fff}
+.btn.soft{background:var(--bg);color:var(--mut)}
+.btn:disabled{opacity:.4}
+.acts2,.qacts{display:flex;gap:10px;margin-top:10px}
+.acts2 .btn,.qacts .btn{flex:1;text-align:center}
+.chs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.ch{background:var(--bg);color:var(--ink);border-radius:99px;padding:4px 14px;font-size:13px;font-weight:700}
+.ch.on{background:var(--acc);color:#fff}
+.chf{cursor:pointer}
+.ql{font-size:12px;font-weight:700;color:var(--mut);margin-top:12px}
+.qf{display:grid;gap:4px;font-size:12.5px;font-weight:700;margin:8px 0}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.qi{width:100%;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:14px;padding:9px 12px;font-size:14px;outline:0;font-family:inherit}
+.qi:focus{border-color:var(--acc)}
+.sws{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.sw{width:30px;height:30px;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 1.5px var(--line)}
+.sw.on{box-shadow:0 0 0 2.5px var(--acc)}
+.qi.hex{width:100px;font-family:var(--num);padding:5px 10px}
+.qslot{display:grid;place-items:center;padding:14px 0 8px}
+.qchk{border-radius:18px;padding:8px;line-height:0;border:1px solid var(--line);background:#fff}
+.qchk.tp{background:repeating-conic-gradient(#e8e8e8 0 25%,#fff 0 50%) 0/16px 16px}
+.qchk svg{width:260px;height:260px;max-width:100%}
+.qe{width:260px;max-width:100%;height:180px;border:2px dashed var(--line);border-radius:18px;display:grid;place-items:center;text-align:center;color:var(--mut);font-size:13px;padding:20px}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:9px 20px;border-radius:99px;font-size:13px;font-weight:600;opacity:0;transition:.25s;pointer-events:none;z-index:40}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar"><button id="back" class="hide" aria-label="နောက်သို့">‹</button><h1 id="ttl">ယူနစ်ပြောင်း</h1></header>
+  <section id="homewrap"><div class="hero" id="hero"><b>ဘာတွက်မလဲ?</b><span>ရွှေ၊ ငွေ၊ အလေးချိန်၊ အလျား၊ ဧရိယာ၊ ဖိနပ်၊ QR</span></div><div id="home"></div></section>
+  <main id="p-tool" class="hide"></main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="qr.js"></script>
+<script src="tools.js"></script>
+<script>if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
+</body>
+</html>
