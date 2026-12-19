@@ -31,6 +31,29 @@ function go(k,push){
 $('#home').addEventListener('click',e=>{const b=e.target.closest('.hc'); if(b) go(b.dataset.k);});
 $('#back').addEventListener('click',()=>go('home'));
 
+const UN = {'ကုဋေ':1e7,'သိန်း':1e5,'သောင်း':1e4,'ထောင်':1e3,'ရာ':100,'ဆယ်':10,'သန်း':1e6};
+const num = x => parseFloat(String(x).replace(/,/g,''));
+function kyatAmt(t){
+  let m = t.match(/(\d[\d,.]*)?\s*(သိန်း|သောင်း|သန်း|ထောင်)/);
+  if(m) return (m[1]?num(m[1]):1)*UN[m[2]];
+  m = t.match(/(\d[\d,]*)\s*(?:Ks|MMK|ကျပ်)/i);
+  return m ? num(m[1]) : 0;
+}
+function bahtAmt(t){ const m = t.match(/(\d[\d,.]*)\s*(?:B\b|฿|THB|ဘတ်)/i); return m ? num(m[1]) : 0; }
+function parsePost(t){
+  const out = {}, bl = t.split(/Buy\s*(THB|MMK|USD)/i);
+  const head = (bl[0]||'').split('\n').map(x=>x.replace(/[^\p{L}\p{N}\s().&'-]/gu,'').trim()).find(x=>/\p{L}/u.test(x)&&!/^\d/.test(x));
+  if(head) out.name = head.replace(/\s+/g,' ').slice(0,40);
+  for(let i=1;i<bl.length;i+=2){
+    const kind = bl[i].toUpperCase(), body = (bl[i+1]||'').split(/Buy\s/i)[0], pt = body.split(/-\s*>|→|=>/);
+    if(pt.length<2) continue;
+    if(kind==='THB'){ const b=bahtAmt(pt[0]), k=kyatAmt(pt[1]); if(b>0&&k>0) out.sell = b*1e5/k; }
+    else if(kind==='MMK'){ const k=kyatAmt(pt[0]), b=bahtAmt(pt[1]); if(b>0&&k>0) out.buy = b*1e5/k; }
+    else { const k=kyatAmt(pt[1]); if(k>0) out.usd = k; }
+  }
+  return out;
+}
+
 /* ───── ယူနစ်ဇယားများ ───── */
 const CATS={
  weight:{name:'အလေးချိန်',def:'kg',units:[
@@ -49,57 +72,11 @@ const CATS={
   ['acre','ဧက',4046.8564224],['mi2','စတုရန်းမိုင်',2589988.110336],['kwet','ကွက် (၆၀×၄၀ ပေ)',222.967296]],
   note:'ကွက် = ၆၀ × ၄၀ ပေ = ၂၄၀၀ စတုရန်းပေ၊ ၁ ဧက = ၄၃,၅၆၀ စတုရန်းပေ'}
 };
-const vals={};
-function viewConv(k){ return ()=>{
-  const C=CATS[k], v=vals[k]||(vals[k]={base:null,key:C.def});
-  if(v.base===null) v.base=1*C.units.find(x=>x[0]===C.def)[2];
-  root().innerHTML=`<div class="tc"><div class="th"><h2>${C.name}</h2><small>ရိုက်လိုတဲ့ အတန်းမှာ ရိုက်ပါ</small></div>`+
-   C.units.map(([u,n,f])=>`<div class="ur${u===v.key?' on':''}"><label for="u_${u}">${n}<small>${u}</small></label><input id="u_${u}" data-u="${u}" data-f="${f}" inputmode="decimal" autocomplete="off" value="${nf(v.base/f)}"></div>`).join('')+`</div><p class="tnote">${C.note}</p>`;
-  root().oninput=e=>{ const i=e.target.closest('.ur input'); if(!i) return;
-    v.base=(parseFloat(i.value.replace(/[^0-9.\-]/g,''))||0)*parseFloat(i.dataset.f); v.key=i.dataset.u;
-    root().querySelectorAll('.ur').forEach(r=>{const o=r.querySelector('input'); r.classList.toggle('on',o===i); if(o!==i) o.value=nf(v.base/parseFloat(o.dataset.f));}); };
-  root().onfocusin=e=>{ if(e.target.matches('.ur input')) e.target.select(); };
-  root().onclick=root().onchange=null;
-};}
-
-/* ───── ရွှေ ───── */
 const G={get tab(){return cur==='goldprofit'?'profit':'calc';},def:'b',mode:'kpy',w:{k:'',p:'',y:'',g:''},a:{p:'',y:'',g:''},price:'',fee:'',buy:'',sell:''};
 const GD={a:{g:16.329325,y:120,t:'၁ ကျပ်သား = ၁၆.၃၂၉၃၂၅ g = ၁၆ ပဲ = ၁၂၀ ရွေး'},b:{g:16.606,y:128,t:'၁ ကျပ်သား = ၁၆.၆၀၆ g = ၁၆ ပဲ = ၁၂၈ ရွေး'}};
 const kyatOf=(o,D)=> G.mode==='kpy' ? pf(o.k||0)+pf(o.p)/16+pf(o.y)/D.y : pf(o.g)/D.g;
 function kpyText(ky,D){ let k=Math.floor(ky+1e-9), r=(ky-k)*16, p=Math.floor(r+1e-9), y=(r-p)*(D.y/16); return `${k} ကျပ် ${p} ပဲ ${+y.toFixed(2)} ရွေး`; }
 const money=n=>Math.round(n).toLocaleString('en-US');
-function viewGold(){
-  const D=GD[G.def];
-  const fld=(label,inner)=>`<div class="fl"><div class="fb">${label}</div><div class="fi">${inner}</div></div>`;
-  const inp=(id,val,ph)=>`<input id="${id}" inputmode="decimal" autocomplete="off" placeholder="${ph}" value="${ce(val)}">`;
-  const wIn = G.mode==='kpy' ? inp('gk',G.w.k,'ကျပ်')+inp('gp',G.w.p,'ပဲ')+inp('gy',G.w.y,'ရွေး') : inp('gg',G.w.g,'ဂရမ်');
-  const aIn = G.mode==='kpy' ? inp('ap',G.a.p,'ပဲ')+inp('ay',G.a.y,'ရွေး') : inp('ag',G.a.g,'ဂရမ်');
-  root().innerHTML=`<div class="tc">
-   <div class="radios">${Object.entries(GD).map(([k,d])=>`<button class="rad${k===G.def?' on':''}" data-d="${k}"><i></i>${d.t}</button>`).join('')}</div>
-   <div class="seg s2"><button data-m="kpy" class="${G.mode==='kpy'?'on':''}">ကျပ်ပဲရွေး</button><button data-m="g" class="${G.mode==='g'?'on':''}">ဂရမ်</button></div>
-   ${fld('ရွှေချိန်',wIn)}
-   ${G.tab==='calc'
-     ? fld('ရွှေဈေး (၁ ကျပ်သား)',inp('gpr',G.price,'ဈေးထည့်ပါ'))+fld('အလျော့',aIn)+fld('လက်ခ',inp('gfee',G.fee,'လက်ခ ထည့်ပါ'))
-     : fld('ဝယ်ဈေး (၁ ကျပ်သား)',inp('gbuy',G.buy,'ဝယ်ဈေး'))+fld('ရောင်းဈေး (၁ ကျပ်သား)',inp('gsell',G.sell,'ရောင်းဈေး'))}
-   <div class="rbox"><small id="gl">${G.tab==='calc'?'စုစုပေါင်း':'အမြတ် / အရှုံး'}</small><div class="rv" id="gr">0</div><div class="rw" id="gw"></div><div class="rd" id="gd"></div></div>
-  </div><p class="tnote">အလျော့ကို ရွှေချိန်နဲ့ ပေါင်းပြီး ဈေးနဲ့မြှောက်ပါတယ်။ ဆိုင်အလိုက် တွက်ပုံ ကွာနိုင်လို့ ကိုးကားရန်သာ။</p>`;
-  gCalc();
-}
-function gCalc(){
-  const D=GD[G.def]; const w=kyatOf(G.w,D); let out,sub='',det='';
-  if(G.tab==='calc'){
-    const a=G.mode==='kpy'?pf(G.a.p)/16+pf(G.a.y)/D.y:pf(G.a.g)/D.g, price=pf(G.price), fee=pf(G.fee);
-    const base=(w+a)*price; out=base+fee;
-    det=`ရွှေချိန် ${kpyText(w,D)} (${nf(w*D.g,3)} g)`+(a?`<br>အလျော့ ${kpyText(a,D)}`:'')+`<br>ရွှေတန်ဖိုး ${money(base)}${fee?` + လက်ခ ${money(fee)}`:''}`;
-  } else {
-    out=w*(pf(G.sell)-pf(G.buy));
-    det=`ရွှေချိန် ${kpyText(w,D)} (${nf(w*D.g,3)} g)<br>ကျပ်သားတစ်ခုမှာ ${money(pf(G.sell)-pf(G.buy))} ကွာ`;
-  }
-  const el=document.querySelector('#gr'); if(!el) return;
-  el.textContent=(out<0?'−':'')+money(Math.abs(out)); el.className='rv'+(G.tab==='profit'?(out>0?' up':out<0?' down':''):'');
-  document.querySelector('#gw').textContent=Math.abs(out)>=1&&Math.abs(out)<1e12?mmWords(Math.abs(Math.round(out)),'ကျပ်',0):'';
-  document.querySelector('#gd').innerHTML=det;
-}
 function gBind(){
   const r=root();
   r.addEventListener('click',e=>{ if(cur!=='gold'&&cur!=='goldprofit') return;
@@ -119,31 +96,12 @@ function gBind(){
     gCalc(); });
 }
 
-/* ───── ဖိနပ် ───── */
 const SHOE={mm:''};
 const STEPS=['စာရွက်တစ်ရွက်ကို နံရံနဲ့ကပ်ပြီး ကြမ်းပြင်ပေါ် ချပါ။','ခြေဖနောင့်ကို နံရံကပ်ပြီး စာရွက်ပေါ် ခြေထောက်တင်ပါ။','အရှည်ဆုံး ခြေချောင်းဖျား ရှေ့မှာ ခဲတံနဲ့ မှတ်ပါ။','နံရံကနေ မှတ်ထားတဲ့ အမှတ်အထိ မီလီမီတာနဲ့ တိုင်းပြီး အောက်မှာ ရိုက်ထည့်ပါ။'];
 function shoeRows(mm){
   if(!(mm>=150&&mm<=400)) return null; const L=mm/10, last=L+1.5, uk=3*(last/2.54)-25, r=x=>Math.round(x*2)/2;
   return [['Mondo (ခြေအလျား)',mm+' mm'],['JP / KR (cm)',+L.toFixed(1)],['US ကျား',r(uk+1)],['US မ',r(uk+2.5)],['UK',r(uk)],['EU (ခန့်)',r(last*1.5)]];
 }
-function viewShoe(){
-  root().innerHTML=`<div class="tc"><div class="th"><h2>ဖိနပ်အရွယ်အစား</h2><small>လူကြီး</small></div>
-   <ol class="steps">${STEPS.map(s=>`<li>${s}</li>`).join('')}</ol>
-   <div class="fl"><div class="fb">ခြေအလျား</div><div class="fi"><input id="smm" inputmode="decimal" placeholder="ဥပမာ 265" value="${ce(SHOE.mm)}"><span class="u">mm</span></div></div>
-   <div class="hintl">၂၁၅ – ၃၂၀ mm</div><div id="srows"></div>
-   <button class="btn sun" id="scopy" style="width:100%;margin:12px 0 8px">အရွယ်အစား ကူးမည်</button></div>
-   <p class="tnote">ခန့်မှန်းတန်ဖိုးသာ ဖြစ်ပါတယ်။ အမှတ်တံဆိပ်အလိုက် ကွာနိုင်လို့ ဝယ်မီ အဲဒီ brand ရဲ့ ဇယားကို စစ်ပါ။</p>`;
-  sDraw();
-}
-function sDraw(){ const rows=shoeRows(pf(SHOE.mm)); const el=document.querySelector('#srows'); if(!el) return;
-  el.innerHTML=(rows||[['Mondo (ခြေအလျား)','—'],['JP / KR (cm)','—'],['US ကျား','—'],['US မ','—'],['UK','—'],['EU (ခန့်)','—']]).map(([a,b])=>`<div class="ur"><label>${a}</label><span class="sv">${b}</span></div>`).join('');
-  document.querySelector('#scopy').disabled=!rows; }
-function sBind(){
-  root().addEventListener('input',e=>{ if(e.target.id==='smm'){ SHOE.mm=e.target.value; sDraw(); }});
-  root().addEventListener('click',e=>{ if(e.target.id==='scopy'){ const rows=shoeRows(pf(SHOE.mm)); if(!rows) return;
-    const t=rows.map(r=>r[0]+': '+r[1]).join('\n'); (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('ကူးပြီးပါပြီ')).catch(()=>toast('ကူးမရပါ')); }});
-}
-
 /* ───── QR ───── */
 const Q={type:'web',web:'',text:'',ssid:'',pw:'',sec:'WPA',mail:'',sub:'',tel:'',pat:'classy',eye:'squircle',col:'#14171f',bg:'white',size:512,logo:null};
 const SW=['#14171f','#e5391f','#1d9bf0','#5b6cff','#b66be6','#17a564','#f08a2b'];
@@ -178,44 +136,213 @@ function qSvg(d,px){ const {p,T}=qrPath(d); let lg='';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}" width="${px}" height="${px}">${Q.bg==='white'?`<rect width="${T}" height="${T}" fill="#fff"/>`:''}<path d="${p}" fill="${Q.col}" fill-rule="evenodd"/>${lg}</svg>`; }
 function qCanvas(d,px){ return new Promise(res=>{ const svg=qSvg(d,px), img=new Image(); img.onload=()=>{ const c=document.createElement('canvas'); c.width=c.height=px; c.getContext('2d').drawImage(img,0,0,px,px); res(c); }; img.onerror=()=>res(null);
   img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); }); }
+function dl(b,n){ const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=n; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); }
+
+/* ═════════ ဘုံ ကိရိယာများ ═════════ */
+function tween(el,to,f){ const from=el._v||0; el._v=to; cancelAnimationFrame(el._r);
+  if(from===to||matchMedia('(prefers-reduced-motion:reduce)').matches){ el.textContent=f(to); return; }
+  const t0=performance.now(); const st=n=>{ const k=Math.min(1,(n-t0)/260), e=1-Math.pow(1-k,3); el.textContent=f(from+(to-from)*e); if(k<1) el._r=requestAnimationFrame(st); }; el._r=requestAnimationFrame(st); }
+const copyTxt=async(t,msg)=>{ try{ await navigator.clipboard.writeText(t); toast(msg||'ကူးပြီးပါပြီ'); }catch(e){ toast('ကူးမရပါ'); } };
+const fit=(el,max,min)=>{ let s=max; el.style.fontSize=s+'px'; while(el.scrollWidth>el.clientWidth && s>min){ s--; el.style.fontSize=s+'px'; } };
+
+/* ═════════ ဘတ် ⇄ ကျပ် ═════════ */
+const B={rate:155,baht:'',kyat:'',act:'baht',edit:false,sell:0,buy:0};
+try{ const r=parseFloat(localStorage.getItem('uk_rate')); if(r>0) B.rate=r; }catch(e){}
+const saveRate=()=>{ try{localStorage.setItem('uk_rate',B.rate);}catch(e){} };
+const fmtRaw=s=>{ if(!s) return '0'; const [i,d]=s.split('.'); return Number(i||0).toLocaleString('en-US')+(d!==undefined?'.'+d:''); };
+function viewBaht(){
+  root().innerHTML=`<div class="bx">
+   <button class="ratebar" id="brt"><span>⚙</span><b id="brtx"></b><em>ပြင်မည်</em></button>
+   <div class="brp hide" id="brp">
+     <div class="g2"><label class="qf">၁ ဘတ် = (ကျပ်)<input class="qi" id="brate" inputmode="decimal"></label><label class="qf">၁ သိန်း = (ဘတ်)<input class="qi" id="blak" inputmode="decimal"></label></div>
+     <textarea class="qi" id="bpaste" rows="3" placeholder="ဆိုင်ပို့စ်ကို ဒီမှာ paste လုပ်ပြီး ဈေးဖတ်နိုင်ပါတယ် (Buy THB 645 B -> 1သိန်း Ks …)"></textarea>
+     <div class="chs" id="bchips"></div>
+   </div>
+   <div class="booth">
+    <div class="pn" data-f="baht"><div class="pt"><i>🇹🇭</i><span>ထိုင်းဘတ်</span></div><div class="big" id="bbig"></div></div>
+    <button class="swp" id="bswp" aria-label="ဘက်ပြောင်း"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 20l-4-4M7 20l4-4M17 20V4M17 4l-4 4M17 4l4 4"/></svg></button>
+    <div class="pn" data-f="kyat"><div class="pt"><i>🇲🇲</i><span>မြန်မာကျပ်</span></div><div class="big" id="kbig"></div><div class="bwords" id="bwd"></div></div>
+   </div>
+   <div class="kp" id="kp">${['7','8','9','⌫','4','5','6','C','1','2','3','000','0','.','📋','↗'].map(k=>`<button data-k="${k}" class="${'⌫C'.includes(k)?'op':k==='↗'?'go':k==='📋'?'op':''}">${k==='📋'?'ကူး':k==='↗'?'မျှဝေ':k}</button>`).join('')}</div>
+  </div>`;
+  bDraw();
+}
+function bVals(){ const a=pf(B[B.act]); return B.act==='baht'?{baht:a,kyat:a*B.rate}:{kyat:a,baht:a/B.rate}; }
+function bDraw(){
+  const v=bVals(), d=x=>nf(Math.round(x*100)/100,2);
+  const bb=$('#bbig'), kb=$('#kbig'); if(!bb) return;
+  bb.textContent=B.act==='baht'?fmtRaw(B.baht):d(v.baht); kb.textContent=B.act==='kyat'?fmtRaw(B.kyat):d(v.kyat);
+  document.querySelectorAll('.booth .pn').forEach(p=>p.classList.toggle('act',p.dataset.f===B.act));
+  fit(bb,44,20); fit(kb,44,20);
+  $('#bwd').textContent=v.kyat>=1?mmWords(Math.round(v.kyat),'ကျပ်',0):'';
+  $('#brtx').textContent=`၁ ဘတ် = ${nf(B.rate,2)} ကျပ် · ၁ သိန်း = ${nf(1e5/B.rate,2)} ဘတ်`;
+}
+function bRateInputs(skip){ if(skip!=='brate') $('#brate').value=nf(B.rate,4); if(skip!=='blak') $('#blak').value=nf(1e5/B.rate,2); }
+function bKey(k){
+  if(k==='📋'){ const v=bVals(); copyTxt(`${nf(v.baht,2)} ဘတ် = ${nf(Math.round(v.kyat),0)} ကျပ်`); return; }
+  if(k==='↗'){ const v=bVals(); if(!v.baht){ toast('ပမာဏ ထည့်ပါ'); return; } const t=`${nf(Math.round(v.baht*100)/100,2)} ဘတ် = ${nf(Math.round(v.kyat),0)} ကျပ်\n(၁ ဘတ် = ${nf(B.rate,2)} ကျပ်)`;
+    if(navigator.share) navigator.share({text:t}).catch(()=>{}); else copyTxt(t); return; }
+  let s=B[B.act];
+  if(k==='C') s=''; else if(k==='⌫') s=s.slice(0,-1);
+  else if(k==='.'){ if(!s.includes('.')) s=(s||'0')+'.'; }
+  else if(k==='000'){ if(s&&s!=='0') s+='000'; }
+  else s=(s==='0'?'':s)+k;
+  if(s.replace('.','').length>13) return;
+  if(s.includes('.')&&s.split('.')[1].length>2) return;
+  B[B.act]=s; bDraw();
+}
+function bBind(){
+  const r=root();
+  r.addEventListener('click',e=>{ if(cur!=='baht') return;
+    const k=e.target.closest('#kp button'); if(k){ bKey(k.dataset.k); return; }
+    if(e.target.closest('#brt')){ B.edit=!B.edit; $('#brp').classList.toggle('hide',!B.edit); if(B.edit) bRateInputs(); return; }
+    if(e.target.closest('#bswp')){ const v=bVals(); const to=B.act==='baht'?'kyat':'baht'; B[to]=String(+(Math.round(v[to]*100)/100).toFixed(2)); B.act=to; bDraw(); return; }
+    const pn=e.target.closest('.pn'); if(pn&&pn.dataset.f!==B.act){ const v=bVals(); const to=pn.dataset.f; B[to]=String(+(Math.round(v[to]*100)/100).toFixed(2)); if(B[to]==='0') B[to]=''; B.act=to; bDraw(); return; }
+    const c=e.target.closest('#bchips button'); if(c){ B.rate=+c.dataset.r; saveRate(); bRateInputs(); bDraw(); toast('ဈေး ထည့်ပြီး'); } });
+  r.addEventListener('input',e=>{ if(cur!=='baht') return; const id=e.target.id;
+    if(id==='brate'){ const x=pf(e.target.value); if(x>0){ B.rate=x; saveRate(); bRateInputs('brate'); bDraw(); } }
+    else if(id==='blak'){ const x=pf(e.target.value); if(x>0){ B.rate=1e5/x; saveRate(); bRateInputs('blak'); bDraw(); } }
+    else if(id==='bpaste'){ const p=parsePost(e.target.value); const ch=[]; if(p.sell) ch.push(['ဘတ်ရောင်း',p.sell]); if(p.buy) ch.push(['ဘတ်ဝယ်',p.buy]);
+      $('#bchips').innerHTML=ch.map(([n,x])=>`<button class="ch" data-r="${1e5/x}">${n} · ၁ သိန်း = ${nf(x,2)} ဘတ် → ${nf(1e5/x,2)} ကျပ်</button>`).join('')||(e.target.value?'<small class="hintl">ဈေးမတွေ့ပါ</small>':''); } });
+  document.addEventListener('keydown',e=>{ if(cur!=='baht'||e.target.matches('input,textarea')) return;
+    if(/^[0-9.]$/.test(e.key)) bKey(e.key); else if(e.key==='Backspace') bKey('⌫'); });
+}
+
+/* ═════════ အလေးချိန် / အလျား / ဧရိယာ ═════════ */
+const SHORT={viss:'ပိဿာ',tical:'ကျပ်သား',pe:'ပဲ',maik:'မိုက်',twa:'ထွာ',taung:'တောင်',lan:'လံ',kwet:'ကွက်',acre:'ဧက',m2:'m²',cm2:'cm²',km2:'km²',ft2:'ft²',in2:'in²',yd2:'yd²',mi2:'mi²',t:'ton',furlong:'furlong'};
+const lab=id=>SHORT[id]||id;
+const REFS={
+ weight:[[0.5,'ဆန်စေ့ ၁၀ စေ့'],[60,'ကြက်ဥ ၁ လုံး'],[190,'ဖုန်း ၁ လုံး'],[1000,'ရေ ၁ လီတာ'],[7000,'ဘောလုံး ၁၀၀၀၀... (ကလေး ၁ ယောက်)'],[65000,'လူကြီး ၁ ယောက်'],[110000,'ဆိုင်ကယ် ၁ စီး'],[1.5e6,'ကား ၁ စီး'],[5e6,'ဆင် ၁ ကောင်']],
+ length:[[0.02,'ဒင်္ဂါးပြား ၁ ပြား'],[0.15,'ဖုန်း ၁ လုံး အလျား'],[0.297,'A4 စာရွက် အလျား'],[1.7,'လူကြီး အရပ်'],[12,'ဘတ်စ်ကား ၁ စီး'],[105,'ဘောလုံးကွင်း အလျား'],[8848,'ဧဝရက်တောင်']],
+ area:[[2,'တံခါးပေါက် ၁ ပေါက်'],[12,'အိပ်ခန်း ၁ ခန်း'],[222.97,'ကွက် ၁ ကွက်'],[261,'တင်းနစ်ကွင်း'],[4046.86,'၁ ဧက'],[7140,'ဘောလုံးကွင်း']]};
+REFS.weight[4]=[7000,'ကလေးငယ် ၁ ယောက်'];
+const vals={};
+function viewConv(k){ return ()=>{
+  const C=CATS[k], v=vals[k]||(vals[k]={num:'1',key:C.def});
+  root().innerHTML=`<div class="hero2"><div class="hl">ပမာဏ ရိုက်ပြီး ယူနစ် ရွေးပါ</div><input id="cin" inputmode="decimal" autocomplete="off" value="${ce(v.num)}">
+    <div class="rail" id="rail">${C.units.map(u=>`<button class="pill${u[0]===v.key?' on':''}" data-u="${u[0]}">${lab(u[0])}</button>`).join('')}</div></div>
+   <div class="cmpl" id="ccmp"></div><div class="grid2" id="ctiles"></div><p class="tnote">${C.note}</p>`;
+  cDraw(k);
+};}
+function cDraw(k){
+  const C=CATS[k], v=vals[k], f0=C.units.find(u=>u[0]===v.key)[2], base=pf(v.num)*f0;
+  $('#ctiles').innerHTML=C.units.filter(u=>u[0]!==v.key).map(([id,n,f])=>{ const t=nf(base/f,4); return `<button class="tile" data-u="${id}" data-v="${ce(t)}"><small>${lab(id)}</small><b style="font-size:${t.length>13?15:t.length>10?18:22}px">${t}</b><span>${n}</span></button>`; }).join('');
+  const refs=REFS[k]; let msg='';
+  if(base>0){ let best=refs[0],bd=1e9; refs.forEach(r=>{ const d=Math.abs(Math.log(base/r[0])); if(d<bd){bd=d;best=r;} }); msg=`✨ ≈ ${nf(base/best[0],2)} × ${best[1]}`; }
+  $('#ccmp').textContent=msg;
+}
+function cBind(){
+  const r=root();
+  r.addEventListener('input',e=>{ if(!['weight','length','area'].includes(cur)||e.target.id!=='cin') return; const v=vals[cur];
+    const c=e.target.value.replace(/[^0-9.]/g,''); e.target.value=c; v.num=c; cDraw(cur); });
+  r.addEventListener('click',e=>{ if(!['weight','length','area'].includes(cur)) return; const v=vals[cur];
+    const p=e.target.closest('.pill'); if(p){ v.key=p.dataset.u; document.querySelectorAll('.pill').forEach(x=>x.classList.toggle('on',x===p)); cDraw(cur); return; }
+    const t=e.target.closest('.tile'); if(t){ v.key=t.dataset.u; v.num=t.dataset.v.replace(/,/g,''); $('#cin').value=v.num; document.querySelectorAll('.pill').forEach(x=>x.classList.toggle('on',x.dataset.u===v.key)); const on=$('.pill.on'); if(on) on.scrollIntoView({inline:'center',block:'nearest'}); cDraw(cur); copyTxt(t.dataset.v+' '+lab(t.dataset.u),'ကူးပြီး · '+t.dataset.v); } });
+}
+
+/* ═════════ ရွှေ ═════════ */
+function viewGold(){
+  const prof=cur==='goldprofit', D=GD[G.def];
+  const st=(id,val,l)=>`<div class="stp"><small>${l}</small><div><button data-sd="-1" data-s="${id}" aria-label="လျှော့">−</button><input id="${id}" inputmode="decimal" autocomplete="off" placeholder="0" value="${ce(val)}"><button data-sd="1" data-s="${id}" aria-label="တိုး">+</button></div></div>`;
+  const wIn=G.mode==='kpy'?`<div class="stps s3">${st('gk',G.w.k,'ကျပ်')}${st('gp',G.w.p,'ပဲ')}${st('gy',G.w.y,'ရွေး')}</div>`:`<div class="stps">${st('gg',G.w.g,'ဂရမ်')}</div>`;
+  const aIn=G.mode==='kpy'?`<div class="stps s2">${st('ap',G.a.p,'ပဲ')}${st('ay',G.a.y,'ရွေး')}</div>`:`<div class="stps">${st('ag',G.a.g,'ဂရမ်')}</div>`;
+  const mf=(id,l,v,ph)=>`<label class="mf"><small>${l}</small><input id="${id}" inputmode="decimal" autocomplete="off" placeholder="${ph}" value="${ce(v)}"><span>ကျပ်</span></label>`;
+  const hero=prof
+   ?`<div class="tick" id="gtick"><div class="tk1"><span id="garr">–</span><small>အမြတ် / အရှုံး</small></div><div class="rv" id="gr">0</div><div class="gpc" id="gpct"></div><div class="rw" id="gw"></div><div class="gbars"><div><i id="gb1"></i><small>ဝယ်</small></div><div><i id="gb2"></i><small>ရောင်း</small></div></div><div class="rd" id="gd"></div></div>`
+   :`<div class="ingot"><div class="shine"></div><small>စုစုပေါင်း ကျသင့်ငွေ</small><div class="rv" id="gr">0</div><div class="rw" id="gw"></div><div class="rd" id="gd"></div></div>`;
+  root().innerHTML=hero+`<div class="tc"><div class="chs sm">${Object.entries(GD).map(([k,d])=>`<button class="ch${k===G.def?' on':''}" data-d="${k}">${k==='a'?'၁၂၀ ရွေး (၁၆.၃၂၉ g)':'၁၂၈ ရွေး (၁၆.၆၀၆ g)'}</button>`).join('')}</div>
+    <div class="seg"><button data-m="kpy" class="${G.mode==='kpy'?'on':''}">ကျပ်ပဲရွေး</button><button data-m="g" class="${G.mode==='g'?'on':''}">ဂရမ်</button></div>
+    <div class="ql">ရွှေချိန်</div>${wIn}
+    ${prof?mf('gbuy','ဝယ်ဈေး (၁ ကျပ်သား)',G.buy,'0')+mf('gsell','ရောင်းဈေး (၁ ကျပ်သား)',G.sell,'0')
+         :mf('gpr','ရွှေဈေး (၁ ကျပ်သား)',G.price,'0')+`<div class="ql">အလျော့</div>${aIn}`+mf('gfee','လက်ခ',G.fee,'0')}</div>
+   <p class="tnote">${D.t}။ ${prof?'':'အလျော့ကို ရွှေချိန်နဲ့ ပေါင်းပြီး ဈေးနဲ့မြှောက်ပါတယ်။ '}ဆိုင်အလိုက် တွက်ပုံ ကွာနိုင်လို့ ကိုးကားရန်သာ။</p>`;
+  gCalc();
+}
+function gCalc(){
+  const D=GD[G.def], prof=cur==='goldprofit', w=kyatOf(G.w,D); let out,det='';
+  if(!prof){ const a=G.mode==='kpy'?pf(G.a.p)/16+pf(G.a.y)/D.y:pf(G.a.g)/D.g, price=pf(G.price), fee=pf(G.fee), base=(w+a)*price; out=base+fee;
+    det=`ရွှေချိန် ${kpyText(w,D)} (${nf(w*D.g,3)} g)`+(a?`<br>အလျော့ ${kpyText(a,D)}`:'')+`<br>ရွှေတန်ဖိုး ${money(base)}${fee?` + လက်ခ ${money(fee)}`:''}`; }
+  else { const bu=pf(G.buy), se=pf(G.sell); out=w*(se-bu); det=`ရွှေချိန် ${kpyText(w,D)} (${nf(w*D.g,3)} g)<br>ကျပ်သားတစ်ခုမှာ ${money(se-bu)} ကွာ · ဝယ်စရိတ် ${money(w*bu)}`;
+    const el=$('#gtick'); if(el){ el.className='tick'+(out>0?' up':out<0?' down':''); $('#garr').textContent=out>0?'▲':out<0?'▼':'–'; $('#gpct').textContent=bu>0&&se>0?`${out>=0?'+':'−'}${Math.abs((se-bu)/bu*100).toFixed(2)}%`:'';
+      const mx=Math.max(bu,se,1); $('#gb1').style.width=(bu/mx*100)+'%'; $('#gb2').style.width=(se/mx*100)+'%'; } }
+  const el=$('#gr'); if(!el) return;
+  tween(el,out,x=>(x<-0.5?'−':'')+money(Math.abs(x)));
+  $('#gw').textContent=Math.abs(out)>=1&&Math.abs(out)<1e12?mmWords(Math.abs(Math.round(out)),'ကျပ်',0):'';
+  $('#gd').innerHTML=det;
+}
+function gBind2(){
+  root().addEventListener('click',e=>{ if(cur!=='gold'&&cur!=='goldprofit') return; const b=e.target.closest('[data-sd]'); if(!b) return;
+    const i=$('#'+b.dataset.s); i.value=String(Math.max(0,Math.round((pf(i.value)+ +b.dataset.sd)*100)/100)||''); i.dispatchEvent(new Event('input',{bubbles:true})); });
+}
+
+/* ═════════ ဖိနပ် ═════════ */
+function viewShoe(){
+  root().innerHTML=`<div class="foot"><svg viewBox="0 0 120 220" class="fsvg"><defs><linearGradient id="fg" x1="0" x2="1"><stop offset="0" stop-color="#ff8fb7"/><stop offset="1" stop-color="#ff5c93"/></linearGradient></defs>
+    <path d="M60 8c20 0 31 22 30 52-1 24-6 40-5 60 1 26 6 40 0 62-4 20-19 30-33 30s-27-10-29-30c-2-22 4-36 5-62 1-20-7-36-6-60C23 30 40 8 60 8z" fill="url(#fg)" stroke="#27231d" stroke-width="3"/>
+    <g fill="#fff" stroke="#27231d" stroke-width="2.2"><ellipse cx="36" cy="30" rx="7" ry="9"/><ellipse cx="51" cy="19" rx="6" ry="8"/><ellipse cx="65" cy="17" rx="5.5" ry="7.5"/><ellipse cx="78" cy="22" rx="5" ry="7"/><ellipse cx="88" cy="33" rx="4.5" ry="6"/></g>
+    <path d="M12 8v204M6 8h12M6 212h12" stroke="#27231d" stroke-width="2.2" fill="none"/></svg>
+    <div class="fread"><small>ခြေအလျား</small><div class="fmm"><input id="smm" inputmode="numeric" value="${ce(SHOE.mm)}" placeholder="265"><span>mm</span></div>
+    <input type="range" id="ssl" min="215" max="320" step="1" value="${pf(SHOE.mm)||265}"><div class="fsc"><span>215</span><span>320</span></div></div></div>
+   <div class="eubig"><small>EU</small><b id="seu">–</b></div>
+   <div class="tags" id="srows"></div>
+   <ol class="steps">${STEPS.map(s=>`<li>${s}</li>`).join('')}</ol>
+   <button class="btn sun wide" id="scopy">အရွယ်အစား အားလုံး ကူးမည်</button>
+   <p class="tnote">ခန့်မှန်းတန်ဖိုးသာ ဖြစ်ပါတယ်။ အမှတ်တံဆိပ်အလိုက် ကွာနိုင်လို့ ဝယ်မီ အဲဒီ brand ရဲ့ ဇယားကို စစ်ပါ။</p>`;
+  sDraw();
+}
+function sDraw(){ const mm=pf(SHOE.mm), rows=shoeRows(mm);
+  $('#seu').textContent=rows?rows[5][1]:'–';
+  $('#srows').innerHTML=(rows||[['Mondo','—'],['JP / KR','—'],['US ကျား','—'],['US မ','—'],['UK','—']]).slice(0,5).map(([a,b])=>`<div class="tg"><small>${a.replace(' (ခြေအလျား)','').replace(' (cm)','')}</small><b>${b}</b></div>`).join('');
+  $('#scopy').disabled=!rows; }
+function sBind2(){
+  root().addEventListener('input',e=>{ if(cur!=='shoe') return;
+    if(e.target.id==='smm'){ SHOE.mm=e.target.value.replace(/[^0-9]/g,''); e.target.value=SHOE.mm; const n=pf(SHOE.mm); if(n>=215&&n<=320) $('#ssl').value=n; sDraw(); }
+    if(e.target.id==='ssl'){ SHOE.mm=e.target.value; $('#smm').value=SHOE.mm; sDraw(); } });
+  root().addEventListener('click',e=>{ if(cur==='shoe'&&e.target.id==='scopy'){ const rows=shoeRows(pf(SHOE.mm)); if(rows) copyTxt(rows.map(r=>r[0]+': '+r[1]).join('\n')); } });
+}
+
+/* ═════════ QR ═════════ */
+const TH={ pat:{classy:[.5,0,.5,0],rounded:[.32,.32,.32,.32],dots:[.5,.5,.5,.5],square:[0,0,0,0]}, eye:{squircle:[2,1],circle:[3.5,1.5],square:[0,0]} };
+function thumb(k,v){
+  if(k==='pat'){ const r=TH.pat[v]; let p=''; [[1,1],[8,1],[1,8],[8,8]].forEach(([x,y],i)=>{ p+=rr(x+(v==='dots'?.5:0),y+(v==='dots'?.5:0),v==='dots'?6:6.5,v==='dots'?6:6.5,r.map(q=>q*7)); }); return `<svg viewBox="0 0 16 16"><path d="${p}" fill="currentColor"/></svg>`; }
+  const R=TH.eye[v]; return `<svg viewBox="0 0 16 16"><path fill-rule="evenodd" d="${rr(1,1,14,14,Array(4).fill(R[0]*2))}${rr(4,4,8,8,Array(4).fill(Math.max(R[0]*2-2,0)))}${rr(6,6,4,4,Array(4).fill(R[1]*2))}" fill="currentColor"/></svg>`;
+}
 function viewQR(){
-  const T=[['web','🌐','Website'],['text','📄','စာ'],['wifi','📶','Wi-Fi'],['mail','✉','Email'],['tel','📞','ဖုန်း']];
+  const T=[['web','Website'],['text','စာ'],['wifi','Wi-Fi'],['mail','Email'],['tel','ဖုန်း']];
   const L=(l,i)=>`<label class="qf">${l}${i}</label>`;
   const forms={web:L('Website လိပ်စာ',`<input class="qi" id="qweb" value="${ce(Q.web)}" placeholder="example.com">`),
    text:L('စာ',`<textarea class="qi" id="qtext" rows="3">${ce(Q.text)}</textarea>`),
    wifi:L('Wi-Fi နာမည်',`<input class="qi" id="qssid" value="${ce(Q.ssid)}">`)+`<div class="g2">${L('Password',`<input class="qi" id="qpw" value="${ce(Q.pw)}">`)}${L('လုံခြုံမှု',`<select class="qi" id="qsec"><option${Q.sec==='WPA'?' selected':''}>WPA</option><option${Q.sec==='WEP'?' selected':''}>WEP</option><option value="nopass"${Q.sec==='nopass'?' selected':''}>မရှိ</option></select>`)}</div>`,
-   mail:L('Email လိပ်စာ',`<input class="qi" id="qmail" value="${ce(Q.mail)}" inputmode="email">`)+L('ခေါင်းစဉ် (မဖြစ်မနေ မလို)',`<input class="qi" id="qsub" value="${ce(Q.sub)}">`),
+   mail:L('Email လိပ်စာ',`<input class="qi" id="qmail" value="${ce(Q.mail)}" inputmode="email">`)+L('ခေါင်းစဉ်',`<input class="qi" id="qsub" value="${ce(Q.sub)}">`),
    tel:L('ဖုန်းနံပါတ်',`<input class="qi" id="qtel" value="${ce(Q.tel)}" inputmode="tel" placeholder="+66…">`)};
   const chips=(k,arr)=>`<div class="chs">${arr.map(([v,l])=>`<button class="ch${Q[k]===v?' on':''}" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
-  root().innerHTML=`<div class="tc"><div class="th"><h2>QR Code ဖန်တီးရန်</h2><small>Offline လည်းရ</small></div>
-   <div class="chs types">${T.map(([k,i,n])=>`<button class="ch${Q.type===k?' on':''}" data-k="type" data-v="${k}">${i} ${n}</button>`).join('')}</div>
-   <div id="qform">${forms[Q.type]}</div></div>
-   <div class="tc"><div class="th"><h2>ဒီဇိုင်း</h2></div>
-    <div class="ql">အစက်ပုံစံ</div>${chips('pat',[['classy','Classy'],['rounded','Rounded'],['dots','Dots'],['square','Square']])}
-    <div class="ql">ထောင့်ကွက်</div>${chips('eye',[['squircle','Squircle'],['circle','Circle'],['square','Square']])}
+  const th=(k,arr)=>`<div class="ths">${arr.map(v=>`<button class="th2${Q[k]===v?' on':''}" data-k="${k}" data-v="${v}" aria-label="${v}">${thumb(k,v)}<small>${v}</small></button>`).join('')}</div>`;
+  root().innerHTML=`<div class="qhero"><div class="qglow" style="--qc:${Q.col}"></div><div id="qslot" class="qslot"></div></div>
+   <div class="qacts"><button class="btn sun" data-x="png">PNG သိမ်း</button><button class="btn" data-x="svg">SVG</button><button class="btn" data-x="webp">WebP</button><button class="btn" data-x="copy">ပုံကူး</button></div>
+   <div class="tc"><div class="chs types">${T.map(([k,n])=>`<button class="ch${Q.type===k?' on':''}" data-k="type" data-v="${k}">${n}</button>`).join('')}</div><div id="qform">${forms[Q.type]}</div></div>
+   <div class="tc"><div class="ql">အစက်ပုံစံ</div>${th('pat',['classy','rounded','dots','square'])}
+    <div class="ql">ထောင့်ကွက်</div>${th('eye',['squircle','circle','square'])}
     <div class="ql">အရောင်</div><div class="sws">${SW.map(c=>`<button class="sw${c===Q.col?' on':''}" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input class="qi hex" id="qhex" value="${Q.col}" maxlength="7"></div>
     <div class="ql">နောက်ခံ</div>${chips('bg',[['white','အဖြူ'],['none','ကြည်လင်']])}
-    <div class="ql">အလယ် logo (မဖြစ်မနေ မလို)</div><div class="chs"><label class="ch chf">📁 ပုံရွေးမည်<input type="file" id="qlogo" accept="image/*" hidden></label>${Q.logo?'<button class="ch" id="qlogoX">ဖယ်မည်</button>':''}</div></div>
-   <div class="tc qout"><div id="qslot" class="qslot"></div>
-    <div class="ql" style="text-align:center">ထုတ်မည့်အရွယ်</div>${chips('size',[[512,'512'],[1024,'1024'],[2048,'2048']])}
-    <div class="qacts"><button class="btn sun" data-x="png">PNG</button><button class="btn" data-x="svg">SVG</button><button class="btn" data-x="webp">WebP</button><button class="btn" data-x="copy">ပုံကူး</button></div></div>`;
+    <div class="ql">အလယ် logo</div><div class="chs"><label class="ch chf">📁 ပုံရွေးမည်<input type="file" id="qlogo" accept="image/*" hidden></label>${Q.logo?'<button class="ch" id="qlogoX">ဖယ်မည်</button>':''}</div>
+    <div class="ql">ထုတ်မည့်အရွယ်</div>${chips('size',[[512,'512'],[1024,'1024'],[2048,'2048']])}</div>`;
   qDraw();
 }
-let qT=0;
-function qDraw(){ const d=qData(), slot=document.querySelector('#qslot'); if(!slot) return;
-  const acts=document.querySelector('.qout .qacts'); if(acts) acts.style.display=d?'':'none';
-  if(!d){ slot.innerHTML='<div class="qe">အပေါ်မှာ ရိုက်ထည့်ပါ၊ QR ချက်ချင်းပေါ်ပါမယ်</div>'; return; }
+function qDraw(){ const d=qData(), slot=$('#qslot'); if(!slot) return;
+  const acts=document.querySelector('.qacts'); if(acts) acts.style.display=d?'':'none';
+  const g=document.querySelector('.qglow'); if(g) g.style.setProperty('--qc',Q.col);
+  if(!d){ slot.innerHTML='<div class="qe">အောက်မှာ ရိုက်ထည့်ပါ<br>QR ချက်ချင်းပေါ်ပါမယ်</div>'; return; }
   try{ slot.innerHTML=`<div class="qchk${Q.bg==='none'?' tp':''}">${qSvg(d,260)}</div>`; }catch(e){ slot.innerHTML='<div class="qe">စာရှည်လွန်းနေပါတယ်</div>'; if(acts) acts.style.display='none'; }
 }
 function qBind(){
   const r=root();
   r.addEventListener('click',async e=>{ if(cur!=='qr') return;
-    const ch=e.target.closest('.ch[data-k]'), sw=e.target.closest('.sw'), x=e.target.closest('[data-x]');
+    const ch=e.target.closest('[data-k][data-v]'), sw=e.target.closest('.sw'), x=e.target.closest('[data-x]');
     if(ch){ Q[ch.dataset.k]=ch.dataset.k==='size'?+ch.dataset.v:ch.dataset.v; viewQR(); }
     else if(sw){ Q.col=sw.dataset.c; viewQR(); }
     else if(e.target.id==='qlogoX'){ Q.logo=null; viewQR(); }
     else if(x){ const d=qData(); if(!d) return; const k=x.dataset.x;
-      if(k==='svg'){ const b=new Blob([qSvg(d,Q.size)],{type:'image/svg+xml'}); dl(b,'qrcode.svg'); return; }
+      if(k==='svg'){ dl(new Blob([qSvg(d,Q.size)],{type:'image/svg+xml'}),'qrcode.svg'); return; }
       const c=await qCanvas(d,Q.size); if(!c){ toast('မထုတ်နိုင်ပါ'); return; }
       if(k==='copy'){ c.toBlob(async b=>{ try{ await navigator.clipboard.write([new ClipboardItem({'image/png':b})]); toast('ကူးပြီးပါပြီ'); }catch(_){ toast('ကူးမရပါ၊ PNG သိမ်းပါ'); } }); }
       else c.toBlob(b=>dl(b,'qrcode.'+k),'image/'+k,.95); } });
@@ -226,42 +353,9 @@ function qBind(){
     if(e.target.id==='qsec'){ Q.sec=e.target.value; qDraw(); }
     if(e.target.id==='qlogo'&&e.target.files[0]){ const f=new FileReader(); f.onload=()=>{ Q.logo=f.result; viewQR(); }; f.readAsDataURL(e.target.files[0]); } });
 }
-function dl(b,n){ const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=n; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); }
-
-
-/* ───── ဘတ် ⇄ ကျပ် ───── */
-const B={rate:132,baht:'',kyat:''}; try{ const r=parseFloat(localStorage.getItem('uk_rate')); if(r>0) B.rate=r; }catch(e){}
-function viewBaht(){
-  root().innerHTML=`<div class="tc"><div class="th"><h2>ငွေလဲနှုန်း</h2><small>ကိုယ့်ဆိုင်ဈေး ထည့်ပါ</small></div>
-   <div class="fl"><div class="fb">၁ ဘတ် =</div><div class="fi"><input id="brate" inputmode="decimal" value="${nf(B.rate,4)}"><span class="u">ကျပ်</span></div></div>
-   <div class="fl"><div class="fb">၁ သိန်း =</div><div class="fi"><input id="blak" inputmode="decimal" value="${nf(1e5/B.rate,2)}"><span class="u">ဘတ်</span></div></div>
-   <div class="hintl">နှစ်ခုထဲက တစ်ခုခုကို ရိုက်ရင် ကျန်တာ ညှိပေးပါတယ်။ ဥပမာ ၁ ဘတ် = ၁၃၂ ကျပ် ⇄ ၁ သိန်း = ၇၅၇.၅၈ ဘတ်</div></div>
-   <div class="tc"><div class="fl"><div class="fb">🇹🇭 ဘတ်</div><div class="fi"><input id="bb" inputmode="decimal" placeholder="0" value="${ce(B.baht)}"></div></div>
-   <div class="fl"><div class="fb">🇲🇲 ကျပ်</div><div class="fi"><input id="bk" inputmode="decimal" placeholder="0" value="${ce(B.kyat)}"></div></div>
-   <div class="rw dark" id="bw"></div>
-   <div class="acts2"><button class="btn soft" id="bclr">ရှင်းမည်</button><button class="btn" id="bshare">မျှဝေမည်</button></div></div>
-   <p class="tnote">ဈေးကို app က မပေးပါဘူး၊ ကိုယ်တိုင် ထည့်ထားတာ မှတ်ထားပါတယ်။</p>`;
-  bWords();
-}
-function bWords(){ const k=pf(B.kyat); $('#bw').textContent=k>0?mmWords(Math.round(k),'ကျပ်',0):''; }
-function bBind(){
-  root().addEventListener('input',e=>{ if(cur!=='baht') return; const id=e.target.id;
-    if(id==='brate'||id==='blak'||id==='bb'||id==='bk') cleanNum(e.target);
-    if(id==='brate'){ const r=pf(e.target.value); if(r>0){ B.rate=r; try{localStorage.setItem('uk_rate',r);}catch(_){} $('#blak').value=nf(1e5/r,2); fromBaht(); } }
-    else if(id==='blak'){ const l=pf(e.target.value); if(l>0){ B.rate=1e5/l; try{localStorage.setItem('uk_rate',B.rate);}catch(_){} $('#brate').value=nf(B.rate,4); fromBaht(); } }
-    else if(id==='bb'){ B.baht=e.target.value; B.kyat=pf(B.baht)?nf(Math.round(pf(B.baht)*B.rate*100)/100,2):''; $('#bk').value=B.kyat; bWords(); }
-    else if(id==='bk'){ B.kyat=e.target.value; B.baht=pf(B.kyat)?nf(Math.round(pf(B.kyat)/B.rate*100)/100,2):''; $('#bb').value=B.baht; bWords(); } });
-  function fromBaht(){ if(pf(B.baht)){ B.kyat=nf(Math.round(pf(B.baht)*B.rate*100)/100,2); $('#bk').value=B.kyat; bWords(); } }
-  root().addEventListener('click',async e=>{ if(cur!=='baht') return;
-    if(e.target.id==='bclr'){ B.baht=B.kyat=''; viewBaht(); }
-    if(e.target.id==='bshare'){ if(!pf(B.baht)){ toast('ပမာဏ ထည့်ပါ'); return; }
-      const t=`${B.baht} ဘတ် = ${B.kyat} ကျပ်\n(၁ ဘတ် = ${nf(B.rate,4)} ကျပ်)`;
-      try{ if(navigator.share){ await navigator.share({text:t}); return; } }catch(x){ if(x&&x.name==='AbortError') return; }
-      try{ await navigator.clipboard.writeText(t); toast('ကူးပြီးပါပြီ'); }catch(x){ toast('မျှဝေမရပါ'); } } });
-}
 
 const VIEWS={baht:viewBaht,gold:viewGold,goldprofit:viewGold,weight:viewConv('weight'),length:viewConv('length'),area:viewConv('area'),shoe:viewShoe,qr:viewQR};
-gBind(); sBind(); qBind(); bBind(); drawHome();
+gBind(); gBind2(); sBind2(); qBind(); bBind(); cBind(); drawHome();
 function fromHash(){ const k=location.hash.slice(1); go(PAGES.some(p=>p[0]===k)?k:'home',false); }
 window.addEventListener('popstate',fromHash);
 fromHash();
